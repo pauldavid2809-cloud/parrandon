@@ -19,6 +19,7 @@ import {
   MesasResumen,
   MetodoPago,
   OCUPA_PUESTO,
+  PADRE_RENZO,
   ReportadoPor,
   TOTAL_ENTRADAS,
 } from './types';
@@ -716,6 +717,7 @@ export async function holderInfo(type: HolderType, id: string | null): Promise<{
     return { id: p.id, name: p.name };
   }
   if (type === 'padre_jorge') return { id: 'padre-jorge', name: 'Padre Jorge' };
+  if (type === 'padre_renzo') return PADRE_RENZO;
   if (type === 'taquilla') return { id: 'taquilla', name: 'Taquilla' };
   return { id: null, name: null };
 }

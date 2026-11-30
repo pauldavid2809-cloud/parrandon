@@ -23,7 +23,7 @@ import { MAX_ENTRADAS_POR_VENTA, type Entrada, type HolderType, type MetodoPago,
 // escaneando su propia entrada.
 
 export const ID_RE = /^[A-Za-z0-9-]{8,64}$/;
-const VENDEDORES: HolderType[] = ['seminarista', 'padre_jorge', 'parroquia'];
+const VENDEDORES: HolderType[] = ['seminarista', 'padre_jorge', 'padre_renzo', 'parroquia'];
 const METODOS: MetodoPago[] = ['efectivo_usd', 'pago_movil', 'zelle', 'mixto'];
 
 function clean(value: unknown, max = 120): string {
@@ -74,6 +74,7 @@ export async function quienVende(raw: unknown) {
   const sellerType = seller.type as HolderType;
   if (!VENDEDORES.includes(sellerType)) throw new EntradaError('Indica quién vende.');
   const holder = await holderInfo(sellerType, clean(seller.id, 80) || null);
+  if (sellerType === 'padre_renzo') return { sellerType, holder, vendedor: null };
   // Quien vende las entradas de una parroquia suele ser un seminarista: su nombre sale del directorio.
   const vendedorId = clean(seller.vendedorId, 40);
   const vendedor = vendedorId ? (await holderInfo('seminarista', vendedorId)).name : clean(seller.vendedor, 80) || null;

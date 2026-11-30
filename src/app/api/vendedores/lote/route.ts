@@ -2,7 +2,7 @@ import { route, ok, fail } from '@/lib/api';
 import { loteDe } from '@/lib/entradas/service';
 import type { HolderType } from '@/lib/entradas/types';
 
-const TYPES: HolderType[] = ['seminarista', 'padre_jorge', 'parroquia', 'taquilla'];
+const TYPES: HolderType[] = ['seminarista', 'padre_jorge', 'padre_renzo', 'parroquia', 'taquilla'];
 
 // Estado de las entradas de un responsable. Sin códigos: solo números y estado.
 export const GET = route(async (req) => {

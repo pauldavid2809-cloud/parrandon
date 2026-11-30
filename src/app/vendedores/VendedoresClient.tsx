@@ -23,6 +23,7 @@ import {
 import type { EventConfig } from '@/types';
 import { formatNumber } from '@/lib/site';
 import { detalleMixto } from '@/lib/entradas/pago';
+import { PADRE_RENZO } from '@/lib/entradas/types';
 import { cn } from '@/lib/utils';
 import NuevaVenta, { type LoteItem } from './NuevaVenta';
 import NuevaDonacion from './NuevaDonacion';
@@ -95,7 +96,9 @@ export default function VendedoresClient() {
   }
   if (!seller) return <QuienEres onChoose={writeSeller} />;
   // Quien entró antes de que se pidiera el nombre (lote del Padre Jorge o de una parroquia).
-  if (seller.type !== 'seminarista' && !seller.vendedor) return <TuNombre seller={seller} onExit={() => writeSeller(null)} />;
+  if ((seller.type === 'padre_jorge' || seller.type === 'parroquia') && !seller.vendedor) {
+    return <TuNombre seller={seller} onExit={() => writeSeller(null)} />;
+  }
   return <Panel seller={seller} onExit={() => writeSeller(null)} />;
 }
 
@@ -186,7 +189,7 @@ function vendedorDe(v: QuienVendeValor, lista: Lista | null): Pick<Seller, 'vend
 
 function QuienEres({ onChoose }: { onChoose: (s: Seller) => void }) {
   const { lista, error } = useLista();
-  const [type, setType] = useState<Seller['type'] | null>(null);
+  const [type, setType] = useState<Exclude<Seller['type'], 'padre_renzo'> | null>(null);
   const [id, setId] = useState('');
   const [vendedor, setVendedor] = useState('');
   const [vende, setVende] = useState<QuienVendeValor>({ id: '', nombre: '' });
@@ -205,6 +208,7 @@ function QuienEres({ onChoose }: { onChoose: (s: Seller) => void }) {
     e.preventDefault();
     if (!type || !listo) return;
     if (type === 'padre_jorge') return onChoose({ type, id: 'padre-jorge', name: 'Padre Jorge', vendedor: vendedor.trim() });
+    if (type === 'seminarista' && id === PADRE_RENZO.id) return onChoose({ type: 'padre_renzo', ...PADRE_RENZO });
     const found =
       type === 'seminarista' ? lista?.seminaristas.find((s) => s.id === id) : lista?.parroquias.find((p) => p.id === id);
     if (found) onChoose({ type, id: found.id, name: found.name, ...(type === 'parroquia' ? deParroquia : {}) });
@@ -230,7 +234,7 @@ function QuienEres({ onChoose }: { onChoose: (s: Seller) => void }) {
           }}
           className="sm:grid-cols-3"
           options={[
-            { value: 'seminarista', label: 'Mías (seminarista)' },
+            { value: 'seminarista', label: 'Mías' },
             { value: 'padre_jorge', label: 'Del Padre Jorge' },
             { value: 'parroquia', label: 'De una parroquia' },
           ]}
@@ -240,6 +244,9 @@ function QuienEres({ onChoose }: { onChoose: (s: Seller) => void }) {
         <Field label="Tu nombre" htmlFor="seminarista">
           <select id="seminarista" value={id} onChange={(e) => setId(e.target.value)} className={SELECT}>
             <option value="">Selecciona tu nombre</option>
+            <optgroup label="Sacerdotes">
+              <option value={PADRE_RENZO.id}>{PADRE_RENZO.name}</option>
+            </optgroup>
             <OpcionesSeminaristas lista={lista} />
           </select>
         </Field>
@@ -417,7 +424,7 @@ function Panel({ seller, onExit }: { seller: Seller; onExit: () => void }) {
         <div>
           <h1 className="font-display text-3xl leading-tight sm:text-4xl">{seller.vendedor || seller.name}</h1>
           <p className="mt-1 text-ink-2">
-            {seller.type === 'seminarista' ? 'Seminarista' : seller.vendedor ? `Vende entradas de ${seller.name}` : seller.name}
+            {seller.type === 'seminarista' ? 'Seminarista' : seller.vendedor ? `Vende entradas de ${seller.name}` : 'Lote propio'}
           </p>
         </div>
         <button type="button" onClick={onExit} className="font-bold text-ink-2 underline underline-offset-4">

@@ -7,7 +7,7 @@ import type { MetodoPago } from '@/lib/entradas/types';
 // solas cuando vuelve la señal (al abrir la app, al volver la conexión y cada minuto).
 
 export interface VendedorLocal {
-  type: 'seminarista' | 'padre_jorge' | 'parroquia';
+  type: 'seminarista' | 'padre_jorge' | 'padre_renzo' | 'parroquia';
   id: string;
   name: string; // dueño del lote
   vendedor?: string; // quien vende, si no es el dueño del lote

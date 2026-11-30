@@ -3,7 +3,7 @@
 
 export type EntradaStatus = 'sin_vender' | 'por_verificar' | 'activa' | 'anulada';
 
-export type HolderType = 'seminarista' | 'padre_jorge' | 'parroquia' | 'taquilla' | 'sin_asignar';
+export type HolderType = 'seminarista' | 'padre_jorge' | 'padre_renzo' | 'parroquia' | 'taquilla' | 'sin_asignar';
 
 // «mixto»: una parte en efectivo y el resto por Zelle (ver pago.ts).
 export type MetodoPago = 'zelle' | 'pago_movil' | 'efectivo_usd' | 'mixto';
@@ -127,9 +127,12 @@ export const STATUS_LABEL: Record<EntradaStatus, string> = {
   anulada: 'Anulada',
 };
 
+export const PADRE_RENZO = { id: 'padre-renzo', name: 'Padre Renzo' } as const;
+
 export const HOLDER_LABEL: Record<HolderType, string> = {
   seminarista: 'Seminarista',
   padre_jorge: 'Padre Jorge',
+  padre_renzo: PADRE_RENZO.name,
   parroquia: 'Parroquia',
   taquilla: 'Taquilla',
   sin_asignar: 'Sin asignar',

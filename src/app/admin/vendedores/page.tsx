@@ -30,7 +30,7 @@ function rangos(nums: number[]) {
   return out.join(', ');
 }
 
-const ASIGNABLES: HolderType[] = ['seminarista', 'padre_jorge', 'parroquia', 'taquilla', 'sin_asignar'];
+const ASIGNABLES: HolderType[] = ['seminarista', 'padre_jorge', 'padre_renzo', 'parroquia', 'taquilla', 'sin_asignar'];
 
 export default function VendedoresAdmin() {
   const [entradas, setEntradas] = useState<Entrada[] | null>(null);
