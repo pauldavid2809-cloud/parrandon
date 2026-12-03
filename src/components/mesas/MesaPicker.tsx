@@ -19,6 +19,8 @@ export default function MesaPicker({
   allowFull = false,
   hideConfirm = false,
   tone = 'paper',
+  panoramic = false,
+  readOnly = false,
   className,
 }: {
   mine?: string | null;
@@ -31,6 +33,8 @@ export default function MesaPicker({
   allowFull?: boolean;
   hideConfirm?: boolean;
   tone?: 'paper' | 'noche';
+  panoramic?: boolean;
+  readOnly?: boolean;
   className?: string;
 }) {
   const { mesas, resumen, refresh, error: loadError } = useMesas(12000);
@@ -60,11 +64,15 @@ export default function MesaPicker({
 
   const dark = tone === 'noche';
   const canConfirm = Boolean(current && (allowFull || current.id === mine || (!current.isFull && !current.blocked)));
+  const showConfirm = !readOnly && !hideConfirm && Boolean(current && onConfirm);
 
   return (
     <div className={className}>
-      <div className={cn('flex flex-col gap-2', dark && 'text-paper')}>
-        <MesasResumenLine resumen={resumen} className={cn(dark && 'text-paper/80 [&_strong]:text-paper')} />
+      <div className={cn('flex flex-col gap-2', panoramic && 'lg:flex-row lg:items-center lg:justify-between', dark && 'text-paper')}>
+        <MesasResumenLine
+          resumen={resumen}
+          className={cn(panoramic && 'min-h-6 text-sm', dark && 'text-paper/80 [&_strong]:text-paper')}
+        />
         <Leyenda showMine={Boolean(mine)} className={cn(dark && 'text-paper/80')} />
       </div>
       {loadError && (
@@ -73,12 +81,19 @@ export default function MesaPicker({
         </Notice>
       )}
       <div className="mt-4 rounded-2xl bg-card p-1.5 sm:p-3">
-        <MesaMap mesas={mesas} selected={selected} mine={mine} mode={allowFull ? 'admin' : 'pick'} onSelect={choose} />
+        <MesaMap
+          mesas={mesas}
+          selected={selected}
+          mine={mine}
+          mode={allowFull ? 'admin' : 'pick'}
+          panoramic={panoramic}
+          onSelect={readOnly ? undefined : choose}
+        />
       </div>
-      {(notice || fullNotice || error || (!hideConfirm && current)) && (
+      {(notice || fullNotice || error || showConfirm) && (
         <div aria-live="polite" className="sticky bottom-3 z-10 mt-3 space-y-2">
           {(notice || fullNotice || error) && <Notice tone="error">{notice || fullNotice || error}</Notice>}
-          {!hideConfirm && current && onConfirm && (
+          {showConfirm && current && onConfirm && (
             <div className="flash-in flex flex-col gap-3 rounded-2xl bg-ink p-4 text-paper shadow-[var(--shadow-ticket)] sm:flex-row sm:items-center sm:justify-between">
               <p>
                 <span className="font-display text-xl">Mesa {current.id}</span>

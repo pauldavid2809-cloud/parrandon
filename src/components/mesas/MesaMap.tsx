@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type KeyboardEvent } from 'react';
+import { useMemo, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/utils';
 import type { MesaPublica } from './useMesas';
 
@@ -41,6 +41,18 @@ function tablePos(sector: string, number: number) {
   return { x: LEFT + ACROSS[row][col], y: s0 + ROWS[row] };
 }
 
+const LANDSCAPE_QUERY = '(min-width: 56rem)';
+
+function subscribeLandscape(onChange: () => void) {
+  const query = window.matchMedia(LANDSCAPE_QUERY);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+const landscape = () => window.matchMedia(LANDSCAPE_QUERY).matches;
+const portrait = () => false;
+const subscribePortrait = () => () => {};
+
 export type MapMode = 'browse' | 'pick' | 'admin';
 
 export interface MesaMapProps {
@@ -48,11 +60,17 @@ export interface MesaMapProps {
   selected?: string | null;
   mine?: string | null;
   mode?: MapMode;
+  panoramic?: boolean;
   onSelect?: (mesa: MesaPublica) => void;
   className?: string;
 }
 
-export default function MesaMap({ mesas, selected, mine, mode = 'browse', onSelect, className }: MesaMapProps) {
+export default function MesaMap({ mesas, selected, mine, mode = 'browse', panoramic = false, onSelect, className }: MesaMapProps) {
+  const horizontal = useSyncExternalStore(
+    panoramic ? subscribeLandscape : subscribePortrait,
+    panoramic ? landscape : portrait,
+    portrait,
+  );
   const byId = useMemo(() => new Map(mesas.map((m) => [m.id, m])), [mesas]);
 
   const handleKey = (e: KeyboardEvent, mesa: MesaPublica) => {
@@ -64,7 +82,7 @@ export default function MesaMap({ mesas, selected, mine, mode = 'browse', onSele
 
   return (
     <svg
-      viewBox={`0 0 ${VW} ${VH}`}
+      viewBox={horizontal ? `0 -48 ${VH} ${VW + 48}` : `0 0 ${VW} ${VH}`}
       className={cn('block h-auto w-full select-none', className)}
       role="group"
       aria-label="Croquis de las 50 mesas del Bulevar del Seminario"
@@ -79,38 +97,48 @@ export default function MesaMap({ mesas, selected, mine, mode = 'browse', onSele
         </radialGradient>
       </defs>
 
-      <Floor />
-      <Wall />
-      <Railing />
-      <Stage />
-      {SECTORES.map((s, i) => (
-        <StringLights key={s} y={SECTOR_START + i * SECTOR_LEN - 12} seed={i} />
-      ))}
-      <Awning y={SECTOR_START + 3 * SECTOR_LEN + 96} />
+      {/* Gira el lugar. Los rótulos y las mesas se dibujan aparte para mantener el texto horizontal. */}
+      <g transform={horizontal ? `translate(0 ${VW}) rotate(-90)` : undefined}>
+        <Floor />
+        <Wall />
+        <Railing />
+        <Stage />
+        {SECTORES.map((s, i) => (
+          <StringLights key={s} y={SECTOR_START + i * SECTOR_LEN - 12} seed={i} />
+        ))}
+        <Awning y={SECTOR_START + 3 * SECTOR_LEN + 96} />
+      </g>
 
       <text
-        x={LEFT + W / 2}
-        y={34}
+        x={horizontal ? 34 : LEFT + W / 2}
+        y={horizontal ? -29 : 34}
         textAnchor="middle"
         dominantBaseline="middle"
-        className="fill-paper"
+        className={horizontal ? 'fill-ink' : 'fill-paper'}
         style={{ font: '400 17px var(--font-display)' }}
       >
-        Tarima · Gaitas en vivo
+        {horizontal ? 'Tarima' : 'Tarima · Gaitas en vivo'}
       </text>
 
       {SECTORES.map((s, i) => {
         const s0 = SECTOR_START + i * SECTOR_LEN;
         const llenas = mesas.filter((m) => m.sector === s && m.isFull).length;
+        const centro = s0 + SECTOR_LEN / 2;
         return (
           <g key={s}>
-            <text x={LEFT + 2} y={s0 + 30} className="fill-ink" style={{ font: '400 20px var(--font-display)' }}>
+            <text
+              x={horizontal ? centro : LEFT + 2}
+              y={horizontal ? -25 : s0 + 30}
+              textAnchor={horizontal ? 'middle' : 'start'}
+              className="fill-ink"
+              style={{ font: '400 20px var(--font-display)' }}
+            >
               Sector {s}
             </text>
             <text
-              x={LEFT + W - 2}
-              y={s0 + 29}
-              textAnchor="end"
+              x={horizontal ? centro : LEFT + W - 2}
+              y={horizontal ? -7 : s0 + 29}
+              textAnchor={horizontal ? 'middle' : 'end'}
               className="fill-ink-2"
               style={{ font: '700 11.5px var(--font-sans)' }}
             >
@@ -122,13 +150,13 @@ export default function MesaMap({ mesas, selected, mine, mode = 'browse', onSele
       })}
 
       <text
-        x={LEFT + 168}
-        y={Y_END + 96}
+        x={horizontal ? Y_END + 80 : LEFT + 168}
+        y={horizontal ? VW - LEFT - 168 : Y_END + 96}
         textAnchor="middle"
         className="fill-ink-2"
         style={{ font: '400 16px var(--font-display)' }}
       >
-        Giro del bulevar →
+        {horizontal ? 'Giro del bulevar ↑' : 'Giro del bulevar →'}
       </text>
 
       {SECTORES.flatMap((s) =>
@@ -140,14 +168,14 @@ export default function MesaMap({ mesas, selected, mine, mode = 'browse', onSele
             <Table
               key={id}
               id={id}
-              x={x}
-              y={y}
+              x={horizontal ? y : x}
+              y={horizontal ? VW - x : y}
               mesa={mesa}
               mode={mode}
               isSelected={selected === id}
               isMine={mine === id}
               onActivate={mesa && onSelect ? () => onSelect(mesa) : undefined}
-              onKey={mesa ? (e) => handleKey(e, mesa) : undefined}
+              onKey={mesa && onSelect ? (e) => handleKey(e, mesa) : undefined}
             />
           );
         })

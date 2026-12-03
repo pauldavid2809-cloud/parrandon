@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Field, Notice, Spinner, TextInput } from '@/components/ui';
 import { api, PageTitle } from '@/components/admin/api';
 import type { EventConfig } from '@/types';
@@ -26,9 +26,66 @@ export default function ConfiguracionAdmin() {
       {error && <Notice tone="error">{error}</Notice>}
       <PersonalEquipo />
       <PinsForm />
+      <EntradasPrueba />
       {!config && !error && <Spinner />}
       {config && <EventoForm config={config} onSaved={setConfig} />}
     </div>
+  );
+}
+
+function EntradasPrueba() {
+  const confirmacion = useRef<HTMLDialogElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [mensaje, setMensaje] = useState<{ tone: 'ok' | 'info' | 'error'; text: string } | null>(null);
+
+  async function restablecer() {
+    if (busy) return;
+    confirmacion.current?.close();
+    setBusy(true);
+    setMensaje(null);
+    try {
+      const { count } = await api<{ count: number }>('/api/admin/entradas/reset-pruebas', { method: 'POST' });
+      if (count === 0) {
+        setMensaje({ tone: 'info', text: 'No se encontraron entradas de prueba.' });
+      } else {
+        setMensaje({
+          tone: 'ok',
+          text: count === 1 ? 'Se restableció 1 entrada de prueba.' : `Se restablecieron ${count} entradas de prueba.`,
+        });
+      }
+    } catch (err) {
+      setMensaje({ tone: 'error', text: err instanceof Error ? err.message : 'No se pudieron restablecer las entradas de prueba.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="entradas-prueba" className="rounded-2xl bg-card p-5 shadow-[var(--shadow-soft)] sm:p-6">
+      <h2 id="entradas-prueba" className="font-display text-2xl">Entradas de prueba</h2>
+      <p className="mt-1 max-w-[62ch] text-ink-2">
+        Prepara las entradas 901, 902 y 903 para repetir las pruebas de Escaneo, Ubicación y Taquilla.
+      </p>
+      <Button type="button" variant="outline" loading={busy} className="mt-4" onClick={() => confirmacion.current?.showModal()}>
+        {busy ? 'Restableciendo…' : 'Restablecer entradas de prueba'}
+      </Button>
+      {mensaje && <Notice tone={mensaje.tone} className="mt-4">{mensaje.text}</Notice>}
+      <dialog
+        ref={confirmacion}
+        aria-labelledby="confirmar-entradas-prueba"
+        aria-describedby="efecto-restablecer-prueba"
+        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-2xl bg-card p-5 text-ink backdrop:bg-noche/85 sm:p-6"
+      >
+        <h3 id="confirmar-entradas-prueba" className="font-display text-2xl">¿Restablecer las entradas de prueba?</h3>
+        <p id="efecto-restablecer-prueba" className="mt-2 text-ink-2">
+          Las entradas 901, 902 y 903 volverán a su estado inicial. Se borrarán los cambios de pago, mesa y escaneo hechos durante las pruebas.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="quiet" onClick={() => confirmacion.current?.close()} autoFocus>Cancelar</Button>
+          <Button type="button" onClick={restablecer}>Confirmar reinicio</Button>
+        </div>
+      </dialog>
+    </section>
   );
 }
 
