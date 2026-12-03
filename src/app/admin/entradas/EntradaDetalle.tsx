@@ -8,7 +8,7 @@ import { deshacerRechazo, fechaCorta, patchEntrada } from '@/components/admin/ap
 import { formatBs } from '@/components/pago/PaymentDetails';
 import PersonaFields, { PERSONA_VACIA, personaDe, type Persona } from '@/components/PersonaFields';
 import { erroresPersona, formatCedula } from '@/lib/persona';
-import { HOLDER_LABEL, METODO_LABEL, type Entrada, type MetodoPago } from '@/lib/entradas/types';
+import { HOLDER_LABEL, METODO_LABEL, OCUPA_PUESTO, type Entrada, type MetodoPago } from '@/lib/entradas/types';
 import { detalleMixto } from '@/lib/entradas/pago';
 import EfectivoMixto from '@/components/pago/EfectivoMixto';
 import { formatNumber, ticketUrl } from '@/lib/site';
@@ -60,7 +60,7 @@ export default function EntradaDetalle({
     }
   };
 
-  const ocupa = entrada.status === 'activa' || entrada.status === 'por_verificar';
+  const ocupa = OCUPA_PUESTO.includes(entrada.status);
   // Rechazada y sin volver a venderse: se puede deshacer si fue un error.
   const puedeDeshacer = entrada.status === 'sin_vender' && Boolean(entrada.rejectionReason) && Boolean(entrada.reportedAt);
   const intacta =
@@ -107,6 +107,8 @@ export default function EntradaDetalle({
         <Item label="Verificado" value={entrada.verifiedAt ? `${fechaCorta(entrada.verifiedAt)} · ${entrada.verifiedBy}` : null} />
         <Item label="Ingresó" value={entrada.checkedInAt ? fechaCorta(entrada.checkedInAt) : null} />
         <Item label="Plato" value={entrada.mealServedAt ? `Servido ${fechaCorta(entrada.mealServedAt)}` : null} />
+        {entrada.pagoAplazadoAt && <Item label="Pago aplazado en Taquilla" value={fechaCorta(entrada.pagoAplazadoAt)} />}
+        {entrada.pagoAplazadoMotivo && <Item wide label="Motivo del pago aplazado" value={entrada.pagoAplazadoMotivo} />}
         {entrada.rejectionReason && <Item wide label="Último rechazo" value={entrada.rejectionReason} />}
         {entrada.notes && <Item wide label="Notas" value={entrada.notes} />}
         {entrada.paymentProofUrl && entrada.paymentProofUrl !== 'embedded' && (

@@ -65,6 +65,14 @@ function debeDerivarse(entrada: EntradaDeTurno, destino: DestinoPuerta) {
     : OCUPA_PUESTO.includes(entrada.status) && !entrada.tableId;
 }
 
+const PAGO: Record<Entrada['status'], TurnoPuerta['pago']> = {
+  activa: 'verificado',
+  por_verificar: 'por_verificar',
+  pago_aplazado: 'pago_aplazado',
+  sin_vender: 'sin_pagar',
+  anulada: 'sin_pagar',
+};
+
 function vista(fila: Omit<FilaTurno, 'entrada_code'>, entrada: EntradaDeTurno): TurnoPuerta {
   const tieneMesa =
     fila.destino === 'ubicacion' &&
@@ -78,7 +86,7 @@ function vista(fila: Omit<FilaTurno, 'entrada_code'>, entrada: EntradaDeTurno): 
     enviadoAt: fila.enviado_at,
     estado: tieneMesa ? 'mesa_asignada' : !fila.cerrado_at && debeDerivarse(entrada, fila.destino) ? 'pendiente' : 'resuelto',
     tableId: entrada.tableId,
-    pago: entrada.status === 'activa' ? 'verificado' : entrada.status === 'por_verificar' ? 'por_verificar' : 'sin_pagar',
+    pago: PAGO[entrada.status],
   };
 }
 
@@ -221,4 +229,22 @@ export async function cerrarDerivacionTaquilla(codigo: string) {
   const { error } = await db().from(TABLA).update({ cerrado_at: ahora })
     .eq('entrada_code', codigo).eq('destino', 'taquilla').is('cerrado_at', null);
   comprobar(error);
+}
+
+export async function resolverDerivacionesTaquilla(entrada: Entrada, enviarAUbicacion: boolean) {
+  await cerrarDerivacionTaquilla(entrada.code).catch(() => {
+    // El cambio de estado también saca la entrada de la cola de Taquilla.
+    console.error('No se pudo cerrar el turno de Taquilla.');
+  });
+
+  let enviadaAUbicacion = false;
+  if (enviarAUbicacion) {
+    try {
+      enviadaAUbicacion = Boolean(await derivarEntrada(entrada, 'ubicacion'));
+    } catch {
+      console.error('No se pudo enviar la entrada de Taquilla a Ubicación.');
+    }
+  }
+
+  return { enviadaAUbicacion, envioPendiente: enviarAUbicacion && !enviadaAUbicacion };
 }

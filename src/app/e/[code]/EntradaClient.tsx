@@ -142,6 +142,12 @@ export default function EntradaClient({
           </Notice>
         )}
         {entrada.status === 'sin_vender' && <ReportarPago data={data} code={code} onDone={setData} reload={load} />}
+        {entrada.status === 'pago_aplazado' && (
+          <Notice tone="warn" title="Pago aplazado">
+            Taquilla autorizó tu ingreso y el pago queda pendiente.{' '}
+            {entrada.tableId ? ('Tu mesa es la ' + entrada.tableId + '.') : 'Pasa por Ubicación para escoger tu mesa.'}
+          </Notice>
+        )}
         {faltanDatos && <CompletarDatos data={data} code={code} onDone={setData} reload={load} />}
         {faltaMesa && (
           <EscogerMesa

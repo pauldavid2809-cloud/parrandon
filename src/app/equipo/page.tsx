@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ChefHat, DoorOpen, MapPin, ScanLine, Settings, Ticket } from 'lucide-react';
+import { Armchair, ChefHat, DoorOpen, MapPin, ScanLine, Settings, Ticket } from 'lucide-react';
 
 export const metadata: Metadata = { title: 'Equipo · Parrandón 2026', robots: { index: false, follow: false } };
 
@@ -18,6 +18,13 @@ const AREAS = [
     text: 'Recibe a quienes llegan sin mesa y abre el mapa para que escojan dónde sentarse.',
     icon: MapPin,
     access: 'PIN de ubicación',
+  },
+  {
+    href: '/acomodadores',
+    title: 'Acomodadores',
+    text: 'Consulta la mesa y el estado del pago de una entrada.',
+    icon: Armchair,
+    access: 'PIN de acomodadores',
   },
   {
     href: '/cocina',

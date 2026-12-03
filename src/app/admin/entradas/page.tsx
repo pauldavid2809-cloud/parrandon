@@ -18,6 +18,7 @@ const ESTADOS: { value: EntradaStatus | 'todas'; label: string }[] = [
   { value: 'todas', label: 'Todas' },
   { value: 'sin_vender', label: 'Sin vender' },
   { value: 'por_verificar', label: 'Por verificar' },
+  { value: 'pago_aplazado', label: 'Pago aplazado' },
   { value: 'activa', label: 'Activas' },
   { value: 'anulada', label: 'Anuladas' },
 ];

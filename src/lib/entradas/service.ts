@@ -460,6 +460,8 @@ const ESTADO_INICIAL: Partial<Entrada> = {
   rateApplied: null,
   reportedBy: null,
   reportedAt: null,
+  pagoAplazadoMotivo: null,
+  pagoAplazadoAt: null,
   verifiedAt: null,
   verifiedBy: null,
   rejectionReason: null,
@@ -574,6 +576,37 @@ export async function activarEnPuerta(code: string, input: Partial<ActivacionPue
 
 // ---------- taquilla ----------
 
+export async function aplazarPagoTaquilla(code: string, motivo: string): Promise<Entrada> {
+  const texto = motivo.trim();
+  if (!texto || texto.length > 500) throw new EntradaError('Escribe un motivo de hasta 500 caracteres para aplazar el pago.');
+
+  const entrada = await store().updateEntradaIf(code, { status: 'sin_vender', notCheckedIn: true }, {
+    status: 'pago_aplazado',
+    pagoAplazadoMotivo: texto,
+    pagoAplazadoAt: new Date().toISOString(),
+    paymentMethod: null,
+    paymentReference: null,
+    paymentProofUrl: null,
+    amount: null,
+    cashAmount: null,
+    cashReceivedAt: null,
+    currency: null,
+    rateApplied: null,
+    reportedBy: null,
+    reportedAt: null,
+    verifiedAt: null,
+    verifiedBy: null,
+    rejectionReason: null,
+  });
+  if (entrada) return entrada;
+
+  // Un reintento de la misma autorización conserva el motivo y la fecha originales.
+  const actual = await store().getEntrada(code);
+  if (!actual) throw new EntradaError('Entrada no encontrada.', 404);
+  if (actual.status === 'pago_aplazado' && actual.pagoAplazadoMotivo === texto) return actual;
+  throw new EntradaError('Solo se puede aplazar el pago de una entrada que sigue sin pagar.', 409);
+}
+
 export async function ventaTaquilla(
   code: string,
   input: Partial<ReporteInput> & { enterNow?: boolean; elegirEnUbicacion?: boolean },
@@ -581,7 +614,8 @@ export async function ventaTaquilla(
 ) {
   const entrada = await store().getEntrada(code);
   if (!entrada) throw new EntradaError('Entrada no encontrada.', 404);
-  if (entrada.status !== 'sin_vender') {
+  const aplazada = entrada.status === 'pago_aplazado';
+  if (!aplazada && entrada.status !== 'sin_vender') {
     throw new EntradaError('Esta entrada ya fue vendida o reportada. Usa otra del lote de taquilla.', 409);
   }
   const persona = datosPersona(input, { cedula: true, phone: false });
@@ -590,7 +624,7 @@ export async function ventaTaquilla(
   const reference = clean(input.reference, 60);
   if (method !== 'efectivo_usd' && reference.length < 4) throw new EntradaError('Escribe la referencia del pago.');
   const tableId = input.tableId;
-  if (!tableId && !input.elegirEnUbicacion) throw new EntradaError('Elige la mesa.');
+  if (!aplazada && !tableId && !input.elegirEnUbicacion) throw new EntradaError('Elige la mesa.');
   const proofUrl = clean(input.proofUrl, 4_000_000);
   if (proofUrl && !isSafeProofUrl(proofUrl)) throw new EntradaError('El capture no es válido. Súbelo de nuevo.');
 
@@ -599,7 +633,7 @@ export async function ventaTaquilla(
   const money = amountFor(method, config.ticketPriceUsd, config.currentRateBs);
   const cashAmount = efectivoDe(method, input.efectivoUsd, money.amount);
   const now = new Date().toISOString();
-  const vendida = await store().updateEntradaIf(code, { status: 'sin_vender' }, {
+  const vendida = await store().updateEntradaIf(code, { status: entrada.status }, {
     status: 'activa',
     ...persona,
     paymentMethod: method,
@@ -616,6 +650,8 @@ export async function ventaTaquilla(
     notes: sinNotaDeMesa(entrada.notes),
   });
   if (!vendida) throw new EntradaError('Esta entrada se acaba de vender en otra caja. Usa otra.', 409);
+  // Al cobrar una entrada aplazada se mantienen su mesa y su ingreso.
+  if (aplazada) return vendida;
   // Una entrada atendida desde Puerta también puede escoger mesa en Ubicación.
   if (input.elegirEnUbicacion || !tableId) return vendida;
   try {
@@ -785,7 +821,7 @@ export async function resumenAdmin() {
   type Fila = (typeof entradas)[number];
   const { resumen } = await mesasEstado(entradas);
   const count = (pred: (e: Fila) => boolean) => entradas.filter(pred).length;
-  const vendidas = entradas.filter((e) => OCUPA_PUESTO.includes(e.status));
+  const vendidas = entradas.filter((e) => e.status === 'activa' || e.status === 'por_verificar');
   const activas = entradas.filter((e) => e.status === 'activa');
   // Un pago mixto suma su parte de Zelle a Zelle y su parte en efectivo a efectivo.
   const sum = (list: Fila[], parte: 'efectivo' | 'zelle' | 'pagoMovilBs') =>
@@ -803,7 +839,7 @@ export async function resumenAdmin() {
       activas: 0,
     };
     h.total++;
-    if (OCUPA_PUESTO.includes(e.status)) h.vendidas++;
+    if (e.status === 'activa' || e.status === 'por_verificar') h.vendidas++;
     if (e.status === 'activa') h.activas++;
     holders.set(key, h);
   }
@@ -812,6 +848,7 @@ export async function resumenAdmin() {
     generadas: entradas.length,
     sinVender: count((e) => e.status === 'sin_vender'),
     porVerificar: count((e) => e.status === 'por_verificar'),
+    aplazadas: count((e) => e.status === 'pago_aplazado'),
     activas: activas.length,
     anuladas: count((e) => e.status === 'anulada'),
     vendidas: vendidas.length,
@@ -851,7 +888,13 @@ export async function resumenTaquilla() {
     'currency',
     'reportedBy',
     'reportedAt',
+    'pagoAplazadoMotivo',
+    'pagoAplazadoAt',
   ]);
+  const aplazadas = entradas
+    .filter((e) => e.status === 'pago_aplazado')
+    .sort((a, b) => (a.pagoAplazadoAt ?? '').localeCompare(b.pagoAplazadoAt ?? ''))
+    .map((e) => ({ number: e.number, tableId: e.tableId, motivo: e.pagoAplazadoMotivo ?? '', at: e.pagoAplazadoAt ?? null }));
   const ventas = entradas
     .filter((e) => e.reportedBy === 'taquilla')
     .sort((a, b) => ((b.reportedAt || '') > (a.reportedAt || '') ? 1 : -1));
@@ -869,6 +912,7 @@ export async function resumenTaquilla() {
       at: e.reportedAt,
     })),
     cantidad: ventas.length,
+    aplazadas,
     totales: { zelle: total('zelle'), pago_movil: total('pagoMovilBs'), efectivo_usd: total('efectivo') },
     disponiblesTaquilla: entradas.filter((e) => e.holderType === 'taquilla' && e.status === 'sin_vender').length,
   };

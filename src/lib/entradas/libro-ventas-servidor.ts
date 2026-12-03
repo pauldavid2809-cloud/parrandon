@@ -13,6 +13,7 @@ function estadoEntrada(entrada: Entrada): EstadoLibro {
   switch (entrada.status) {
     case 'activa': return 'verificada';
     case 'por_verificar': return 'por_verificar';
+    case 'pago_aplazado': return 'sin_confirmar';
     case 'anulada': return 'anulada';
     case 'sin_vender': return entrada.rejectionReason ? 'rechazada' : 'sin_confirmar';
   }

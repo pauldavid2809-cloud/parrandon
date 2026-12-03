@@ -39,7 +39,7 @@ BEGIN
         FROM public.mesas m
         WHERE NOT m.blocked AND m.capacity > (
             SELECT count(*) FROM public.entradas e
-            WHERE e.table_id = m.id AND e.status IN ('por_verificar', 'activa')
+            WHERE e.table_id = m.id AND e.status IN ('por_verificar', 'activa', 'pago_aplazado')
               AND NOT (e.code = ANY(v_codigos))
         )
         ORDER BY (m.id = v_mesa_actual) DESC NULLS LAST, m.id DESC
@@ -92,6 +92,18 @@ BEGIN
         updated_at = now()
     WHERE e.code = ANY(v_codigos);
     GET DIAGNOSTICS v_count = ROW_COUNT;
+
+    -- Permite aplicar este reinicio también en instalaciones anteriores al pago aplazado.
+    IF (
+        SELECT count(*) FROM pg_catalog.pg_attribute
+        WHERE attrelid = 'public.entradas'::regclass
+          AND attname IN ('pago_aplazado_motivo', 'pago_aplazado_at') AND NOT attisdropped
+    ) = 2 THEN
+        UPDATE public.entradas
+        SET pago_aplazado_motivo = NULL, pago_aplazado_at = NULL
+        WHERE code = ANY(v_codigos)
+          AND (pago_aplazado_motivo IS NOT NULL OR pago_aplazado_at IS NOT NULL);
+    END IF;
 
     IF v_codigo_completa IS NOT NULL AND public.claim_table(v_codigo_completa, v_mesa, false) <> 'ok' THEN
         RAISE EXCEPTION 'No se pudo reservar un puesto para la entrada de prueba 903. Intenta de nuevo.';

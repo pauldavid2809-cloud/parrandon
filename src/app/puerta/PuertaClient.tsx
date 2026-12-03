@@ -232,6 +232,7 @@ function ResultPanel({
         <p className="font-display text-[5.5rem] leading-none">{e.tableId}</p>
         <p className="text-lg text-paper/85">Sector {e.tableId?.[0]}</p>
         {e.status === 'por_verificar' && <p className="mt-4 text-paper/85">Pago pendiente de verificación (queda anotado).</p>}
+        {e.status === 'pago_aplazado' && <p className="mt-4 font-bold text-paper">Ingreso autorizado por Taquilla. El cobro sigue pendiente.</p>}
         <Next onNext={onNext} label="Escanear siguiente" />
       </Panel>
     );
@@ -301,6 +302,7 @@ function ResultPanel({
             : 'Indícale que vaya a Taquilla para resolver el pago.'}
         </p>
         {ubicacion && e.status === 'por_verificar' && <p className="mt-2">El pago está reportado y sigue pendiente de verificación.</p>}
+        {ubicacion && e.status === 'pago_aplazado' && <p className="mt-2">Taquilla autorizó el ingreso con el pago pendiente.</p>}
         <Next onNext={onNext} label="Escanear siguiente" />
       </Panel>
     );

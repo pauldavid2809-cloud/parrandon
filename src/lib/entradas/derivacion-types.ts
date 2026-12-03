@@ -7,5 +7,5 @@ export interface TurnoPuerta {
   enviadoAt: string;
   estado: 'pendiente' | 'mesa_asignada' | 'resuelto';
   tableId: string | null;
-  pago: 'verificado' | 'por_verificar' | 'sin_pagar';
+  pago: 'verificado' | 'por_verificar' | 'pago_aplazado' | 'sin_pagar';
 }

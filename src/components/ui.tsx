@@ -126,6 +126,7 @@ export function Notice({
 const PILL: Record<EntradaStatus, string> = {
   sin_vender: 'bg-paper-2 text-ink-2',
   por_verificar: 'bg-oro-soft text-oro-ink',
+  pago_aplazado: 'bg-oro-soft text-oro-ink',
   activa: 'bg-verde-soft text-verde-2',
   anulada: 'bg-rojo-soft text-rojo-2',
 };
@@ -133,6 +134,7 @@ const PILL: Record<EntradaStatus, string> = {
 const PILL_LABEL: Record<EntradaStatus, string> = {
   sin_vender: 'Sin vender',
   por_verificar: 'Por verificar',
+  pago_aplazado: 'Pago aplazado',
   activa: 'Activa',
   anulada: 'Anulada',
 };
@@ -159,7 +161,7 @@ export function StatusPill({
         className={cn(
           'h-1.5 w-1.5 rounded-full',
           status === 'activa' && 'bg-verde',
-          status === 'por_verificar' && 'bg-oro',
+          (status === 'por_verificar' || status === 'pago_aplazado') && 'bg-oro',
           status === 'sin_vender' && 'bg-ink-3',
           status === 'anulada' && 'bg-rojo'
         )}

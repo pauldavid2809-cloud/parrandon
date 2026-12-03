@@ -1,7 +1,7 @@
 'use client';
 
 import { useAutoLoad } from '@/lib/useAutoLoad';
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, CheckCircle2, LogOut, Ticket } from 'lucide-react';
 import CameraScanner from '@/components/CameraScanner';
 import MesaPicker from '@/components/mesas/MesaPicker';
@@ -29,6 +29,7 @@ interface Resumen {
     currency: 'USD' | 'VES' | null;
     at: string | null;
   }[];
+  aplazadas?: { number: number; tableId: string | null; motivo: string; at: string | null }[];
   cantidad: number;
   totales: { zelle: number; pago_movil: number; efectivo_usd: number };
   disponiblesTaquilla: number;
@@ -42,13 +43,21 @@ interface Found {
   vieneDePuerta?: boolean;
 }
 
-interface VentaRegistrada {
+interface ResultadoTaquilla {
   entrada: StaffView;
   enviadaAUbicacion?: boolean;
   envioPendiente?: boolean;
 }
 
 const METODO: Record<MetodoPago, string> = { pago_movil: 'Pago Móvil', zelle: 'Zelle', efectivo_usd: 'Efectivo $', mixto: 'Zelle + efectivo' };
+
+const horaAplazamiento = new Intl.DateTimeFormat('es-VE', {
+  day: 'numeric',
+  month: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'America/Caracas',
+});
 
 function money(amount: number | null, currency: string | null) {
   if (amount == null) return '';
@@ -60,10 +69,12 @@ export default function TaquillaClient() {
   const [found, setFound] = useState<Found | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [manual, setManual] = useState('');
-  const [vendida, setVendida] = useState<VentaRegistrada | null>(null);
+  const [resultado, setResultado] = useState<ResultadoTaquilla | null>(null);
   const [turnos, setTurnos] = useState<TurnoPuerta[] | null>(null);
   const [errorTurnos, setErrorTurnos] = useState<string | null>(null);
   const [buscando, setBuscando] = useState(false);
+  const pagosAplazados = resumen?.aplazadas ?? [];
+  const pagoAplazado = resultado?.entrada.status === 'pago_aplazado';
 
   const loadResumen = useCallback(async () => {
     try {
@@ -75,7 +86,7 @@ export default function TaquillaClient() {
     }
   }, []);
 
-  useAutoLoad(loadResumen);
+  useAutoLoad(loadResumen, 12000);
 
   const loadTurnos = useCallback(async () => {
     try {
@@ -102,6 +113,7 @@ export default function TaquillaClient() {
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
+      setResultado(null);
       setFound({ ...json, vieneDePuerta: vieneDePuerta || turnos?.some((t) => t.numero === json.entrada.number) });
     } catch (err) {
       setLookupError(err instanceof Error ? err.message : 'No se encontró la entrada.');
@@ -112,7 +124,7 @@ export default function TaquillaClient() {
 
   const reset = () => {
     setFound(null);
-    setVendida(null);
+    setResultado(null);
     setManual('');
     setLookupError(null);
   };
@@ -142,42 +154,54 @@ export default function TaquillaClient() {
 
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-6 lg:grid-cols-[1fr_20rem]">
         <main>
-          {vendida ? (
+          {resultado && lookupError && <Notice tone="error" className="mb-3">{lookupError}</Notice>}
+          {resultado ? (
             <div className="flash-in rounded-2xl bg-verde p-6 text-paper sm:p-8">
               <CheckCircle2 className="h-10 w-10 text-oro" aria-hidden />
-              <p className="mt-2 font-display text-4xl">Venta lista</p>
+              <p className="mt-2 font-display text-4xl">{pagoAplazado ? 'Pago aplazado' : 'Venta lista'}</p>
               <p className="mt-1 text-lg">
-                {vendida.entrada.attendeeName} · Entrada N.º {formatNumber(vendida.entrada.number)}
+                {resultado.entrada.attendeeName && `${resultado.entrada.attendeeName} · `}
+                Entrada N.º {formatNumber(resultado.entrada.number)}
               </p>
-              {vendida.entrada.tableId && (
+              {pagoAplazado && resultado.entrada.pagoAplazadoMotivo && (
+                <p className="mt-3 wrap-anywhere text-paper/85">
+                  <strong>Motivo</strong> · {resultado.entrada.pagoAplazadoMotivo}
+                </p>
+              )}
+              {resultado.entrada.tableId && (
                 <>
                   <p className="mt-6 text-paper/80">Su mesa</p>
-                  <p className="font-display text-[5rem] leading-none">{vendida.entrada.tableId}</p>
+                  <p className="font-display text-[5rem] leading-none">{resultado.entrada.tableId}</p>
                 </>
               )}
-              {vendida.envioPendiente ? (
+              {resultado.envioPendiente || (pagoAplazado && !resultado.entrada.tableId && !resultado.enviadaAUbicacion) ? (
                 <Notice tone="warn" className="mt-4">
-                  El pago quedó registrado. Pide que escaneen la entrada otra vez en Puerta para enviarla a Ubicación.
+                  {pagoAplazado ? 'El cobro quedó pendiente.' : 'El pago quedó registrado.'}{' '}
+                  Pide que escaneen la entrada otra vez en Puerta para enviarla a Ubicación.
                 </Notice>
               ) : (
                 <p className="mt-3 text-paper/85">
-                  {vendida.enviadaAUbicacion
+                  {resultado.enviadaAUbicacion
                     ? 'Enviada a Ubicación. Puede ir allá a escoger su mesa.'
-                    : vendida.entrada.checkedInAt
+                    : resultado.entrada.checkedInAt
                       ? 'Ya quedó registrado su ingreso.'
-                      : 'Debe pasar por Puerta con su entrada.'}
+                      : pagoAplazado
+                        ? 'Puede pasar por Puerta con la misma entrada.'
+                        : 'Debe pasar por Puerta con su entrada.'}
                 </p>
               )}
               <Button variant="cream" size="lg" className="mt-8 w-full" onClick={reset}>
-                Siguiente venta
+                {pagoAplazado ? 'Siguiente entrada' : 'Siguiente venta'}
               </Button>
             </div>
           ) : found ? (
             <VentaForm
+              key={found.entrada.code}
               found={found}
               onCancel={reset}
               onDone={(e) => {
-                setVendida(e);
+                setFound(null);
+                setResultado(e);
                 setTurnos((prev) => prev?.filter((t) => t.numero !== e.entrada.number) ?? null);
                 void loadTurnos();
                 void loadResumen();
@@ -254,6 +278,38 @@ export default function TaquillaClient() {
                   <dd className="font-bold">{formatBs(resumen.totales.pago_movil)}</dd>
                 </div>
               </dl>
+              <section aria-labelledby="pagos-aplazados" className="mt-5 rounded-2xl border border-line bg-card p-4">
+                <h3 id="pagos-aplazados" className="font-display text-xl">Pagos aplazados</h3>
+                {pagosAplazados.length === 0 ? (
+                  <p className="mt-1 text-sm text-ink-2">No hay cobros pendientes.</p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-line">
+                    {pagosAplazados.map(({ number, tableId, motivo, at }) => (
+                      <li key={number} className="py-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="tabular font-bold">Entrada N.º {formatNumber(number)}</p>
+                            <p className="text-sm text-ink-2">
+                              {tableId ? `Mesa ${tableId}` : 'Sin ubicación'}
+                              {at && <> · <time dateTime={at}>{horaAplazamiento.format(new Date(at))}</time></>}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            aria-label={`Cobrar entrada ${formatNumber(number)}`}
+                            onClick={() => buscar(String(number))}
+                            disabled={buscando || Boolean(found)}
+                          >
+                            Cobrar
+                          </Button>
+                        </div>
+                        <p className="mt-1 wrap-anywhere text-sm text-ink-2">{motivo}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
               <h3 className="mt-6 font-bold">Últimas ventas</h3>
               {resumen.ventas.length === 0 && <p className="mt-1 text-ink-2">Aún no hay ventas.</p>}
               <ul className="mt-2 divide-y divide-line">
@@ -278,22 +334,28 @@ export default function TaquillaClient() {
   );
 }
 
-function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => void; onDone: (venta: VentaRegistrada) => void }) {
+function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => void; onDone: (venta: ResultadoTaquilla) => void }) {
   const { entrada, priceUsd, rateBs, pagoMovil } = found;
-  const elegirEnUbicacion = Boolean(found.vieneDePuerta && !entrada.tableId);
+  const pagoAplazado = entrada.status === 'pago_aplazado';
+  const elegirEnUbicacion = !entrada.tableId && (Boolean(found.vieneDePuerta) || pagoAplazado);
+  const [aplazando, setAplazando] = useState(false);
   const [persona, setPersona] = useState<Persona>(PERSONA_VACIA);
   const [errors, setErrors] = useState<ReturnType<typeof erroresPersona>>({});
   const [method, setMethod] = useState<MetodoPago | null>(null);
   const [efectivo, setEfectivo] = useState('');
   const [reference, setReference] = useState('');
   const [proofUrl, setProofUrl] = useState<string | null>(null);
-  const [tableId, setTableId] = useState<string | null>(null);
+  const [mesaElegida, setMesaElegida] = useState<string | null>(null);
+  const tableId = pagoAplazado ? entrada.tableId : mesaElegida;
   const [enterNow, setEnterNow] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const bs = Math.round(priceUsd * rateBs * 100) / 100;
 
-  if (entrada.status !== 'sin_vender') {
+  if (aplazando && entrada.status === 'sin_vender') {
+    return <AplazarForm entrada={entrada} onCancel={() => setAplazando(false)} onDone={onDone} />;
+  }
+  if (entrada.status !== 'sin_vender' && !pagoAplazado) {
     return (
       <div className="space-y-4">
         <p className="tabular font-display text-3xl">Entrada N.º {formatNumber(entrada.number)}</p>
@@ -310,6 +372,7 @@ function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => 
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy || !method || (!tableId && !elegirEnUbicacion)) return;
     setError(null);
     const faltan = erroresPersona(persona, { cedula: true, phone: false });
     setErrors(faltan);
@@ -327,7 +390,17 @@ function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => 
       const res = await fetch('/api/taquilla/vender', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: entrada.code, ...persona, method, efectivoUsd: efectivo, reference, proofUrl, tableId, enterNow, elegirEnUbicacion }),
+        body: JSON.stringify({
+          code: entrada.code,
+          ...persona,
+          method,
+          efectivoUsd: efectivo,
+          reference,
+          proofUrl,
+          tableId,
+          enterNow: !pagoAplazado && enterNow,
+          elegirEnUbicacion,
+        }),
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
@@ -347,11 +420,26 @@ function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => 
           Otra entrada
         </button>
       </div>
-      {!found.vieneDePuerta && entrada.holderType !== 'taquilla' && (
+      {!found.vieneDePuerta && !pagoAplazado && entrada.holderType !== 'taquilla' && (
         <Notice tone="warn">
           Esta entrada no es del lote de taquilla{entrada.holderName ? ` (es de ${entrada.holderName})` : ''}. Véndela solo si
           te la entregaron para eso.
         </Notice>
+      )}
+      {pagoAplazado ? (
+        <Notice tone="warn" title="Pago aplazado">
+          {entrada.pagoAplazadoMotivo && (
+            <p className="wrap-anywhere">{entrada.pagoAplazadoMotivo}</p>
+          )}
+          {entrada.checkedInAt && <p>Su ingreso ya está registrado.</p>}
+        </Notice>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4">
+          <p className="text-sm text-ink-2">Permite que la persona entre con el cobro pendiente.</p>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setAplazando(true)}>
+            Pagar después
+          </Button>
+        </div>
       )}
       <PersonaFields id="t" value={persona} onChange={setPersona} errors={errors} phone="optional" />
       <Field label="¿Cómo paga?">
@@ -382,11 +470,13 @@ function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => 
       )}
       {elegirEnUbicacion ? (
         <Notice tone="ok">Al registrar el pago, la entrada aparecerá en Ubicación para escoger mesa.</Notice>
+      ) : pagoAplazado ? (
+        <Notice tone="ok" title={`Mesa ${tableId}`}>Se conservará la mesa asignada.</Notice>
       ) : (
         <>
           <div>
             <p className="mb-2 font-bold">Mesa</p>
-            <MesaPicker value={tableId} onChange={setTableId} hideConfirm />
+            <MesaPicker value={mesaElegida} onChange={setMesaElegida} hideConfirm />
           </div>
           <label className="flex items-center gap-3 font-bold">
             <input
@@ -402,8 +492,70 @@ function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => 
       {error && <Notice tone="error">{error}</Notice>}
       <div className="sticky bottom-0 -mx-4 border-t border-line bg-paper px-4 py-3">
         <Button type="submit" size="lg" loading={busy} disabled={!method || (!tableId && !elegirEnUbicacion)} className="w-full">
-          {elegirEnUbicacion ? 'Cobrar y enviar a Ubicación' : tableId ? `Cobrar y sentar en la ${tableId}` : 'Cobrar y activar'}
+          {elegirEnUbicacion ? 'Cobrar y enviar a Ubicación' : pagoAplazado ? 'Registrar cobro' : tableId ? `Cobrar y sentar en la ${tableId}` : 'Cobrar y activar'}
         </Button>
+      </div>
+    </form>
+  );
+}
+
+function AplazarForm({ entrada, onCancel, onDone }: {
+  entrada: StaffView;
+  onCancel: () => void;
+  onDone: (resultado: ResultadoTaquilla) => void;
+}) {
+  const [motivo, setMotivo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const guardando = useRef(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const justificacion = motivo.trim();
+    if (!justificacion || justificacion.length > 500 || guardando.current) return;
+    guardando.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/taquilla/aplazar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: entrada.code, motivo: justificacion }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error);
+      onDone(json);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo aplazar el pago.');
+    } finally {
+      guardando.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-5 rounded-2xl border border-line bg-card p-4 sm:p-6">
+      <div>
+        <p className="tabular font-bold text-ink-2">Entrada N.º {formatNumber(entrada.number)}</p>
+        <h2 className="mt-1 font-display text-3xl">Pagar después</h2>
+        <p className="mt-2 text-ink-2">El cobro quedará pendiente en la caja de Taquilla.</p>
+      </div>
+      <Field label="Motivo obligatorio" htmlFor="aplazar-motivo">
+        <textarea
+          id="aplazar-motivo"
+          required
+          maxLength={500}
+          rows={4}
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          disabled={busy}
+          className="block w-full rounded-xl border-2 border-line bg-paper px-3 py-2 text-ink focus:border-ink focus:outline-none"
+        />
+      </Field>
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="flex flex-wrap justify-end gap-3">
+        <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Volver al cobro</Button>
+        <Button type="submit" loading={busy} disabled={!motivo.trim()}>Confirmar pago aplazado</Button>
       </div>
     </form>
   );

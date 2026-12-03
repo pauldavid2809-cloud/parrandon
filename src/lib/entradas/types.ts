@@ -1,7 +1,7 @@
 // Modelo de las entradas físicas con QR del Parrandón.
 // Cada entrada impresa tiene un número (#001–#500) y un código secreto que va dentro del QR.
 
-export type EntradaStatus = 'sin_vender' | 'por_verificar' | 'activa' | 'anulada';
+export type EntradaStatus = 'sin_vender' | 'por_verificar' | 'activa' | 'pago_aplazado' | 'anulada';
 
 export type HolderType = 'seminarista' | 'padre_jorge' | 'padre_renzo' | 'parroquia' | 'taquilla' | 'sin_asignar';
 
@@ -10,11 +10,12 @@ export type MetodoPago = 'zelle' | 'pago_movil' | 'efectivo_usd' | 'mixto';
 
 export type ReportadoPor = 'comprador' | 'vendedor' | 'puerta' | 'taquilla' | 'admin';
 
-export const STAFF_ROLES = ['puerta', 'ubicacion', 'cocina', 'taquilla'] as const;
+export const STAFF_ROLES = ['puerta', 'ubicacion', 'acomodadores', 'cocina', 'taquilla'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 export const STAFF_LABEL: Record<StaffRole, string> = {
   puerta: 'Puerta',
   ubicacion: 'Ubicación',
+  acomodadores: 'Acomodadores',
   cocina: 'Cocina',
   taquilla: 'Taquilla',
 };
@@ -46,6 +47,8 @@ export interface Entrada {
   rateApplied: number | null;
   reportedBy: ReportadoPor | null;
   reportedAt: string | null;
+  pagoAplazadoMotivo?: string | null;
+  pagoAplazadoAt?: string | null;
   verifiedAt: string | null;
   verifiedBy: string | null;
   rejectionReason: string | null;
@@ -130,6 +133,7 @@ export type ClaimResult =
 export const STATUS_LABEL: Record<EntradaStatus, string> = {
   sin_vender: 'Sin vender',
   por_verificar: 'Por verificar',
+  pago_aplazado: 'Pago aplazado',
   activa: 'Activa',
   anulada: 'Anulada',
 };
@@ -159,4 +163,4 @@ export const TOTAL_ENTRADAS = 500;
 export const ENTRADAS_POR_SEMINARISTA = 6;
 
 // Estados que ocupan un puesto en una mesa.
-export const OCUPA_PUESTO: EntradaStatus[] = ['por_verificar', 'activa'];
+export const OCUPA_PUESTO: EntradaStatus[] = ['por_verificar', 'activa', 'pago_aplazado'];

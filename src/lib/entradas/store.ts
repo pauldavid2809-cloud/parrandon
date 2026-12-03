@@ -98,6 +98,8 @@ const COLS: Record<keyof Entrada, string> = {
   rateApplied: 'rate_applied',
   reportedBy: 'reported_by',
   reportedAt: 'reported_at',
+  pagoAplazadoMotivo: 'pago_aplazado_motivo',
+  pagoAplazadoAt: 'pago_aplazado_at',
   verifiedAt: 'verified_at',
   verifiedBy: 'verified_by',
   rejectionReason: 'rejection_reason',

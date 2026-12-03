@@ -10,5 +10,5 @@ export const POST = route(async (req) => {
   const entrada = await findForStaff(text);
   if (!entrada) return fail('No existe una entrada con ese código o número.', 404);
   const { config } = await eventRules();
-  return ok({ entrada: staffView(entrada), priceUsd: config.ticketPriceUsd, rateBs: config.currentRateBs, pagoMovil: aceptaPagoMovil(config) });
+  return ok({ entrada: staffView(entrada, true), priceUsd: config.ticketPriceUsd, rateBs: config.currentRateBs, pagoMovil: aceptaPagoMovil(config) });
 }, ['taquilla']);

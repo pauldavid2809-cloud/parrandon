@@ -2,7 +2,7 @@ import { route, ok } from '@/lib/api';
 import { usingDefaultAdminPassword } from '@/lib/auth';
 import { supabaseAdmin, useLocalStore } from '@/lib/supabase-admin';
 import { store } from '@/lib/entradas/store';
-import { STAFF_ROLES } from '@/lib/entradas/types';
+import { STAFF_ROLES, type StaffRole } from '@/lib/entradas/types';
 
 // Lista de verificación de la puesta en marcha.
 export const GET = route(async () => {
@@ -10,7 +10,7 @@ export const GET = route(async () => {
   let generadas = 0;
   let storeError: string | null = null;
   let schemaAlDia = true;
-  const pins = { puerta: false, ubicacion: false, cocina: false, taquilla: false };
+  const pins: Record<StaffRole, boolean> = { puerta: false, ubicacion: false, acomodadores: false, cocina: false, taquilla: false };
   if (storeReady) {
     try {
       generadas = await store().countEntradas();

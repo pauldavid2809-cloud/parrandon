@@ -66,6 +66,7 @@ function Eleccion({ id }: { id: string }) {
         <div>
           <p className="tabular text-lg font-bold sm:text-xl">Entrada N.º {formatNumber(turno.numero)}</p>
           {turno.pago === 'por_verificar' && <p className="text-sm text-paper/90">Pago por verificar</p>}
+          {turno.pago === 'pago_aplazado' && <p className="text-sm text-paper/90">Pago aplazado</p>}
         </div>
       </header>
       <section aria-label="Croquis en pantalla" className="min-w-0">

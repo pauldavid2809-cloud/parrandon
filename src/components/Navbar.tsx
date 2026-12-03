@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
-const STAFF_PREFIXES = ['/admin', '/puerta', '/ubicacion', '/cocina', '/taquilla'];
+const STAFF_PREFIXES = ['/admin', '/puerta', '/ubicacion', '/acomodadores', '/cocina', '/taquilla'];
 
 export function isStaffPath(pathname: string) {
   return STAFF_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));

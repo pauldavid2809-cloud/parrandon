@@ -187,7 +187,9 @@ function TurnoEnAtencion({ id, onClear, onSaved }: { id: string; onClear: () => 
           </h2>
           {pendiente && (
             <p className="mt-1 text-sm text-ink-2">
-              {turno.pago === 'por_verificar' ? 'Pago por verificar · Elige una mesa y confirma.' : 'Elige una mesa y confirma.'}
+              {turno.pago === 'por_verificar' && 'Pago por verificar · '}
+              {turno.pago === 'pago_aplazado' && 'Pago aplazado · '}
+              Elige una mesa y confirma.
             </p>
           )}
         </div>

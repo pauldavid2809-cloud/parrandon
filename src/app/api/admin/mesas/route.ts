@@ -1,13 +1,14 @@
 import { route, ok, fail, readJson } from '@/lib/api';
 import { mesasEstado } from '@/lib/entradas/service';
 import { store } from '@/lib/entradas/store';
+import { OCUPA_PUESTO } from '@/lib/entradas/types';
 
 // Mesas con la gente sentada en cada una (solo administración).
 export const GET = route(async () => {
   const entradas = await store().listCampos(['code', 'number', 'status', 'tableId', 'attendeeName', 'attendeePhone', 'checkedInAt']);
   const { mesas, resumen } = await mesasEstado(entradas);
   const gente = entradas
-    .filter((e) => e.tableId && (e.status === 'activa' || e.status === 'por_verificar'))
+    .filter((e) => e.tableId && OCUPA_PUESTO.includes(e.status))
     .map((e) => ({
       code: e.code,
       number: e.number,
