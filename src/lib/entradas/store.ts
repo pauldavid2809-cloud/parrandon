@@ -637,3 +637,14 @@ export function store(): Store {
   else throw new StoreNotConfiguredError();
   return cached;
 }
+
+// Revalida y reserva sin ceder control entre las dos lecturas del JSON local.
+// En producción el RPC correspondiente mantiene el bloqueo de la entrada.
+export function claimTableLocalSinMesa(code: string, tableId: string): Promise<ClaimResult | 'turno_resuelto' | 'entrada_con_mesa'> {
+  if (!useLocalStore) throw new StoreNotConfiguredError();
+  const entrada = readLocal().entradas.find((e) => e.code === code);
+  if (!entrada) return Promise.resolve('entrada_no_existe');
+  if (entrada.checkedInAt || !OCUPA_PUESTO.includes(entrada.status)) return Promise.resolve('turno_resuelto');
+  if (entrada.tableId && entrada.tableId !== tableId) return Promise.resolve('entrada_con_mesa');
+  return store().claimTable(code, tableId, false);
+}

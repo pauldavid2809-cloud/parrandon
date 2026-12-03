@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Button, Notice, Spinner } from '@/components/ui';
 import { api, PageTitle } from '@/components/admin/api';
 import { formatBs } from '@/components/pago/PaymentDetails';
-import { HOLDER_LABEL, type HolderType, type MesasResumen } from '@/lib/entradas/types';
+import { HOLDER_LABEL, STAFF_LABEL, STAFF_ROLES, type StaffRole, type HolderType, type MesasResumen } from '@/lib/entradas/types';
 
 interface Estado {
   storeReady: boolean;
@@ -14,7 +14,7 @@ interface Estado {
   schemaAlDia: boolean;
   localStore: boolean;
   generadas: number;
-  pins: { puerta: boolean; cocina: boolean; taquilla: boolean };
+  pins: Record<StaffRole, boolean>;
   defaultPassword: boolean;
   sessionSecret: boolean;
 }
@@ -214,7 +214,7 @@ function Stat({
 }
 
 function Puesta({ estado, onGenerar, generating }: { estado: Estado; onGenerar: () => void; generating: boolean }) {
-  const pinsFaltan = Object.entries(estado.pins).filter(([, v]) => !v).map(([k]) => k);
+  const pinsFaltan = STAFF_ROLES.filter((role) => !estado.pins[role]).map((role) => STAFF_LABEL[role]);
   if (!estado.storeReady) {
     return (
       <Notice tone="error" title="Falta conectar la base de datos de entradas" className="mb-8">

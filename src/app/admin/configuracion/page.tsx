@@ -4,8 +4,11 @@ import { useEffect, useState } from 'react';
 import { Button, Field, Notice, Spinner, TextInput } from '@/components/ui';
 import { api, PageTitle } from '@/components/admin/api';
 import type { EventConfig } from '@/types';
+import { STAFF_LABEL, STAFF_ROLES, type StaffRole } from '@/lib/entradas/types';
 
-type Pins = Record<'puerta' | 'cocina' | 'taquilla', string | null>;
+import PersonalEquipo from './PersonalEquipo';
+
+type Pins = Record<StaffRole, string | null>;
 
 export default function ConfiguracionAdmin() {
   const [config, setConfig] = useState<EventConfig | null>(null);
@@ -21,6 +24,7 @@ export default function ConfiguracionAdmin() {
     <div className="max-w-4xl space-y-12">
       <PageTitle title="Configuración" />
       {error && <Notice tone="error">{error}</Notice>}
+      <PersonalEquipo />
       <PinsForm />
       {!config && !error && <Spinner />}
       {config && <EventoForm config={config} onSaved={setConfig} />}
@@ -47,7 +51,7 @@ function PinsForm() {
       await api('/api/admin/pins', { method: 'POST', body: { role, pin: draft[role] } });
       setPins((p) => (p ? { ...p, [role]: draft[role] } : p));
       setDraft((d) => ({ ...d, [role]: '' }));
-      setMsg({ tone: 'ok', text: `PIN de ${role} guardado.` });
+      setMsg({ tone: 'ok', text: `PIN de ${STAFF_LABEL[role]} guardado.` });
     } catch (err) {
       setMsg({ tone: 'error', text: err instanceof Error ? err.message : 'No se pudo guardar.' });
     } finally {
@@ -61,17 +65,16 @@ function PinsForm() {
         PIN de cada área
       </h2>
       <p className="mt-1 max-w-[62ch] text-ink-2">
-        El personal de puerta, cocina y taquilla entra con su PIN (de 6 a 8 números). Cámbialo si alguien que no debe lo
-        conoce.
+        Cada área entra con su propio PIN de 6 a 8 números.
       </p>
       {!pins ? (
         <Spinner />
       ) : (
-        <div className="mt-5 grid gap-5 sm:grid-cols-3">
-          {(Object.keys(pins) as (keyof Pins)[]).map((role) => (
+        <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {STAFF_ROLES.map((role) => (
             <div key={role}>
               <Field
-                label={role[0].toUpperCase() + role.slice(1)}
+                label={STAFF_LABEL[role]}
                 htmlFor={`pin-${role}`}
                 hint={pins[role] ? `Actual: ${pins[role]}` : 'Sin PIN: nadie puede entrar todavía'}
               >

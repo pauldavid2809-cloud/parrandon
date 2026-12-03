@@ -576,7 +576,7 @@ export async function activarEnPuerta(code: string, input: Partial<ActivacionPue
 
 export async function ventaTaquilla(
   code: string,
-  input: Partial<ReporteInput> & { enterNow?: boolean },
+  input: Partial<ReporteInput> & { enterNow?: boolean; elegirEnUbicacion?: boolean },
   by = 'Taquilla'
 ) {
   const entrada = await store().getEntrada(code);
@@ -589,7 +589,8 @@ export async function ventaTaquilla(
   if (!['zelle', 'pago_movil', 'efectivo_usd', 'mixto'].includes(method)) throw new EntradaError('Elige el método de pago.');
   const reference = clean(input.reference, 60);
   if (method !== 'efectivo_usd' && reference.length < 4) throw new EntradaError('Escribe la referencia del pago.');
-  if (!input.tableId) throw new EntradaError('Elige la mesa.');
+  const tableId = input.tableId;
+  if (!tableId && !input.elegirEnUbicacion) throw new EntradaError('Elige la mesa.');
   const proofUrl = clean(input.proofUrl, 4_000_000);
   if (proofUrl && !isSafeProofUrl(proofUrl)) throw new EntradaError('El capture no es válido. Súbelo de nuevo.');
 
@@ -615,8 +616,10 @@ export async function ventaTaquilla(
     notes: sinNotaDeMesa(entrada.notes),
   });
   if (!vendida) throw new EntradaError('Esta entrada se acaba de vender en otra caja. Usa otra.', 409);
+  // Una entrada atendida desde Puerta también puede escoger mesa en Ubicación.
+  if (input.elegirEnUbicacion || !tableId) return vendida;
   try {
-    await apartarMesa(code, input.tableId);
+    await apartarMesa(code, tableId);
   } catch (err) {
     // Sin mesa la venta no sirve: se revierte para que el taquillero elija otra.
     await store().updateEntrada(code, {

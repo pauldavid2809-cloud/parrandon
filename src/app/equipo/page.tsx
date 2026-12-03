@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ChefHat, DoorOpen, ScanLine, Settings, Ticket } from 'lucide-react';
+import { ChefHat, DoorOpen, MapPin, ScanLine, Settings, Ticket } from 'lucide-react';
 
 export const metadata: Metadata = { title: 'Equipo · Parrandón 2026', robots: { index: false, follow: false } };
 
@@ -8,9 +8,16 @@ const AREAS = [
   {
     href: '/puerta',
     title: 'Puerta',
-    text: 'Escanea las entradas, deja pasar y activa en el momento las que lleguen sin activar.',
+    text: 'Escanea las entradas y envía a Ubicación o Taquilla los casos que requieren atención.',
     icon: DoorOpen,
     access: 'PIN de puerta',
+  },
+  {
+    href: '/ubicacion',
+    title: 'Ubicación',
+    text: 'Recibe a quienes llegan sin mesa y abre el mapa para que escojan dónde sentarse.',
+    icon: MapPin,
+    access: 'PIN de ubicación',
   },
   {
     href: '/cocina',
@@ -22,7 +29,7 @@ const AREAS = [
   {
     href: '/taquilla',
     title: 'Taquilla',
-    text: 'Vende las entradas del lote de taquilla esa noche y asigna la mesa.',
+    text: 'Atiende las entradas que llegan sin pago y registra las ventas de la noche.',
     icon: Ticket,
     access: 'PIN de taquilla',
   },
@@ -48,8 +55,7 @@ export default function EquipoPage() {
       <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-16">
         <h1 className="font-display text-4xl sm:text-5xl">Equipo del Parrandón</h1>
         <p className="mt-3 max-w-[56ch] text-lg text-ink-2">
-          Cada área tiene su propio PIN. Pídelo a administración y entra desde el teléfono o la tableta que vas a usar esa
-          noche.
+          Pide a administración el PIN de tu área y abre esta página en el equipo que usarás esa noche.
         </p>
         <ul className="mt-10 divide-y divide-line overflow-hidden rounded-2xl bg-card shadow-[var(--shadow-soft)]">
           {AREAS.map(({ href, title, text, icon: Icon, access }) => (

@@ -10,7 +10,14 @@ export type MetodoPago = 'zelle' | 'pago_movil' | 'efectivo_usd' | 'mixto';
 
 export type ReportadoPor = 'comprador' | 'vendedor' | 'puerta' | 'taquilla' | 'admin';
 
-export type StaffRole = 'puerta' | 'cocina' | 'taquilla';
+export const STAFF_ROLES = ['puerta', 'ubicacion', 'cocina', 'taquilla'] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+export const STAFF_LABEL: Record<StaffRole, string> = {
+  puerta: 'Puerta',
+  ubicacion: 'Ubicación',
+  cocina: 'Cocina',
+  taquilla: 'Taquilla',
+};
 
 export type SessionRole = 'admin' | StaffRole;
 

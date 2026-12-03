@@ -2,16 +2,12 @@
 
 import { useAutoLoad } from '@/lib/useAutoLoad';
 import { useCallback, useRef, useState, type FormEvent } from 'react';
-import { CheckCircle2, LogOut, OctagonX, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, LogOut, MapPin, OctagonX, Ticket, TriangleAlert } from 'lucide-react';
 import CameraScanner from '@/components/CameraScanner';
-import MesaPicker from '@/components/mesas/MesaPicker';
-import PersonaFields, { PERSONA_VACIA, type Persona } from '@/components/PersonaFields';
-import { erroresPersona, formatCedula } from '@/lib/persona';
-import { Button, Choice, Field, Notice, TextInput } from '@/components/ui';
+import { formatCedula } from '@/lib/persona';
+import { Button, Notice } from '@/components/ui';
 import { logout } from '@/components/staff/StaffGate';
 import type { StaffView } from '@/lib/entradas/staff-view';
-import type { MetodoPago } from '@/lib/entradas/types';
-import EfectivoMixto from '@/components/pago/EfectivoMixto';
 import { formatNumber } from '@/lib/site';
 import { cn } from '@/lib/utils';
 
@@ -21,8 +17,6 @@ interface Result {
   entrada?: StaffView;
 }
 interface Resumen {
-  pagoMovil: boolean;
-  priceUsd: number;
   ingresaron: number;
   esperados: number;
   recientes: { number: number; name: string | null; tableId: string | null; at: string; doorActivated: boolean }[];
@@ -182,7 +176,7 @@ export default function PuertaClient() {
           </div>
 
           {result && (
-            <ResultPanel result={result} busy={busy} error={error} onNext={clear} onAct={act} pagoMovil={resumen?.pagoMovil ?? false} priceUsd={resumen?.priceUsd ?? 0} />
+            <ResultPanel result={result} busy={busy} error={error} onNext={clear} onAct={act} />
           )}
         </div>
 
@@ -215,16 +209,12 @@ function ResultPanel({
   error,
   onNext,
   onAct,
-  pagoMovil,
-  priceUsd,
 }: {
   result: Result;
   busy: boolean;
   error: string | null;
   onNext: () => void;
   onAct: (url: string, body: unknown) => void;
-  pagoMovil: boolean;
-  priceUsd: number;
 }) {
   const e = result.entrada;
   const head = e ? `Entrada N.º ${formatNumber(e.number)}` : '';
@@ -299,30 +289,21 @@ function ResultPanel({
     );
   }
 
-  if (result.state === 'sin_mesa' && e) {
+  if ((result.state === 'sin_mesa' || result.state === 'sin_activar') && e) {
+    const ubicacion = result.state === 'sin_mesa';
+    const Icon = ubicacion ? MapPin : Ticket;
     return (
-      <div className="flash-in rounded-2xl bg-noche-2 p-5">
-        <p className="font-display text-3xl">Falta escoger la mesa</p>
-        <p className="mt-1 text-paper/80">
-          {e.attendeeName || 'Sin nombre registrado'} · {head}. Escojan juntos dónde se va a sentar.
+      <Panel tone="oro" icon={<Icon className="h-12 w-12" aria-hidden />} title={ubicacion ? 'Enviada a Ubicación' : 'Enviada a Taquilla'}>
+        <p className="tabular text-xl font-bold">{head}</p>
+        <p className="mt-3 text-lg">
+          {ubicacion
+            ? 'Indícale que vaya a Ubicación para escoger su mesa.'
+            : 'Indícale que vaya a Taquilla para resolver el pago.'}
         </p>
-        <MesaPicker
-          className="mt-4"
-          tone="noche"
-          onConfirm={(tableId) => onAct('/api/puerta/mesa', { code: e.code, tableId })}
-          confirmLabel={(id) => `Sentarle en la ${id} y dejar pasar`}
-          busy={busy}
-          error={error}
-        />
-        <button type="button" onClick={onNext} className="mt-4 font-bold text-paper/75 underline underline-offset-4">
-          Cancelar
-        </button>
-      </div>
+        {ubicacion && e.status === 'por_verificar' && <p className="mt-2">El pago está reportado y sigue pendiente de verificación.</p>}
+        <Next onNext={onNext} label="Escanear siguiente" />
+      </Panel>
     );
-  }
-
-  if (result.state === 'sin_activar' && e) {
-    return <ActivarAqui entrada={e} busy={busy} error={error} onAct={onAct} onCancel={onNext} pagoMovil={pagoMovil} priceUsd={priceUsd} />;
   }
 
   return null;
@@ -361,116 +342,5 @@ function Next({ onNext, label }: { onNext: () => void; label: string }) {
     <Button size="lg" variant="cream" onClick={onNext} className="mt-8 w-full">
       {label}
     </Button>
-  );
-}
-
-function ActivarAqui({
-  entrada,
-  busy,
-  error,
-  onAct,
-  onCancel,
-  pagoMovil,
-  priceUsd,
-}: {
-  entrada: StaffView;
-  busy: boolean;
-  error: string | null;
-  onAct: (url: string, body: unknown) => void;
-  onCancel: () => void;
-  pagoMovil: boolean;
-  priceUsd: number;
-}) {
-  const [persona, setPersona] = useState<Persona>(PERSONA_VACIA);
-  const [errors, setErrors] = useState<ReturnType<typeof erroresPersona>>({});
-  const [method, setMethod] = useState<MetodoPago | null>(null);
-  const [efectivo, setEfectivo] = useState('');
-  const [reference, setReference] = useState('');
-  const [soldBy, setSoldBy] = useState(entrada.holderName || '');
-  const [tableId, setTableId] = useState<string | null>(null);
-
-  const ready = method && tableId;
-  const activar = () => {
-    const faltan = erroresPersona(persona, { cedula: true, phone: false });
-    setErrors(faltan);
-    if (Object.keys(faltan).length) {
-      document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-    onAct('/api/puerta/activar', { code: entrada.code, ...persona, method, efectivoUsd: efectivo, reference, soldBy, tableId });
-  };
-  return (
-    <div className="flash-in rounded-2xl bg-card p-5 text-ink sm:p-6">
-      <div className="flex items-start gap-3">
-        <TriangleAlert className="mt-1 h-8 w-8 shrink-0 text-oro-ink" aria-hidden />
-        <div>
-          <p className="font-display text-3xl leading-tight">Entrada sin activar</p>
-          <p className="tabular mt-1 text-ink-2">
-            N.º {formatNumber(entrada.number)}
-            {entrada.holderName ? ` · del lote de ${entrada.holderName}` : ''}
-          </p>
-        </div>
-      </div>
-      {entrada.rejectionReason && (
-        <Notice tone="error" className="mt-4" title="Su pago anterior fue rechazado">
-          {entrada.rejectionReason}
-        </Notice>
-      )}
-      <p className="mt-4 text-ink-2">Anota quién es y cómo pagó, escojan la mesa y déjale pasar. Administración lo revisará.</p>
-      <div className="mt-5">
-        <PersonaFields id="p" value={persona} onChange={setPersona} errors={errors} phone="optional" />
-      </div>
-      <Field label="¿Cómo pagó?" className="mt-4">
-        <Choice
-          name="Método de pago"
-          value={method}
-          onChange={setMethod}
-          className="grid-cols-2"
-          options={[
-            ...(pagoMovil ? [{ value: 'pago_movil' as const, label: 'Pago Móvil' }] : []),
-            { value: 'zelle' as const, label: 'Zelle' },
-            { value: 'efectivo_usd' as const, label: 'Efectivo $' },
-            { value: 'mixto' as const, label: 'Zelle + efectivo' },
-          ]}
-        />
-      </Field>
-      {method === 'mixto' && (
-        <div className="mt-4">
-          <EfectivoMixto id="p-efectivo" totalUsd={priceUsd} value={efectivo} onChange={setEfectivo} />
-        </div>
-      )}
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <Field label="Referencia (si la tiene)" htmlFor="p-ref">
-          <TextInput id="p-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
-        </Field>
-        <Field label="¿A quién se la compró?" htmlFor="p-vendedor">
-          <TextInput id="p-vendedor" value={soldBy} onChange={(e) => setSoldBy(e.target.value)} />
-        </Field>
-      </div>
-      <div className="mt-6">
-        <p className="mb-2 font-bold">¿Dónde se va a sentar?</p>
-        <MesaPicker value={tableId} onChange={setTableId} hideConfirm />
-      </div>
-      {error && (
-        <Notice tone="error" className="mt-4">
-          {error}
-        </Notice>
-      )}
-      <div className="sticky bottom-0 -mx-5 mt-6 flex flex-col gap-2 rounded-b-2xl border-t border-line bg-card px-5 py-3 sm:-mx-6 sm:flex-row sm:px-6">
-        <Button
-          size="lg"
-          variant="verde"
-          className="flex-1"
-          disabled={!ready}
-          loading={busy}
-          onClick={activar}
-        >
-          {tableId ? `Activar y sentarle en la ${tableId}` : 'Activar y dejar pasar'}
-        </Button>
-        <Button size="lg" variant="outline" onClick={onCancel}>
-          Cancelar
-        </Button>
-      </div>
-    </div>
   );
 }

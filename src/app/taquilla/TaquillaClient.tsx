@@ -2,7 +2,7 @@
 
 import { useAutoLoad } from '@/lib/useAutoLoad';
 import { useCallback, useState, type FormEvent } from 'react';
-import { CheckCircle2, LogOut, Ticket } from 'lucide-react';
+import { ArrowRight, CheckCircle2, LogOut, Ticket } from 'lucide-react';
 import CameraScanner from '@/components/CameraScanner';
 import MesaPicker from '@/components/mesas/MesaPicker';
 import ProofUpload from '@/components/pago/ProofUpload';
@@ -12,6 +12,7 @@ import { formatBs } from '@/components/pago/PaymentDetails';
 import { Button, Choice, Field, Notice, TextInput } from '@/components/ui';
 import { logout } from '@/components/staff/StaffGate';
 import type { StaffView } from '@/lib/entradas/staff-view';
+import type { TurnoPuerta } from '@/lib/entradas/derivacion-types';
 import type { MetodoPago } from '@/lib/entradas/types';
 import { detalleMixto, errorMixto, leerMonto } from '@/lib/entradas/pago';
 import EfectivoMixto from '@/components/pago/EfectivoMixto';
@@ -38,6 +39,13 @@ interface Found {
   priceUsd: number;
   rateBs: number;
   pagoMovil: boolean; // Pago Móvil activo en Configuración
+  vieneDePuerta?: boolean;
+}
+
+interface VentaRegistrada {
+  entrada: StaffView;
+  enviadaAUbicacion?: boolean;
+  envioPendiente?: boolean;
 }
 
 const METODO: Record<MetodoPago, string> = { pago_movil: 'Pago Móvil', zelle: 'Zelle', efectivo_usd: 'Efectivo $', mixto: 'Zelle + efectivo' };
@@ -52,7 +60,10 @@ export default function TaquillaClient() {
   const [found, setFound] = useState<Found | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [manual, setManual] = useState('');
-  const [vendida, setVendida] = useState<StaffView | null>(null);
+  const [vendida, setVendida] = useState<VentaRegistrada | null>(null);
+  const [turnos, setTurnos] = useState<TurnoPuerta[] | null>(null);
+  const [errorTurnos, setErrorTurnos] = useState<string | null>(null);
+  const [buscando, setBuscando] = useState(false);
 
   const loadResumen = useCallback(async () => {
     try {
@@ -66,7 +77,22 @@ export default function TaquillaClient() {
 
   useAutoLoad(loadResumen);
 
-  const buscar = async (input: string) => {
+  const loadTurnos = useCallback(async () => {
+    try {
+      const res = await fetch('/api/taquilla/derivaciones', { cache: 'no-store' });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error);
+      setTurnos(json.turnos);
+      setErrorTurnos(null);
+    } catch (err) {
+      setErrorTurnos(err instanceof Error ? err.message : 'No se pudo actualizar la cola de Puerta.');
+    }
+  }, []);
+  useAutoLoad(loadTurnos, 3000);
+
+  const buscar = async (input: string, vieneDePuerta = false) => {
+    if (buscando) return;
+    setBuscando(true);
     setLookupError(null);
     try {
       const res = await fetch('/api/taquilla/buscar', {
@@ -76,9 +102,11 @@ export default function TaquillaClient() {
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
-      setFound(json);
+      setFound({ ...json, vieneDePuerta: vieneDePuerta || turnos?.some((t) => t.numero === json.entrada.number) });
     } catch (err) {
       setLookupError(err instanceof Error ? err.message : 'No se encontró la entrada.');
+    } finally {
+      setBuscando(false);
     }
   };
 
@@ -119,13 +147,27 @@ export default function TaquillaClient() {
               <CheckCircle2 className="h-10 w-10 text-oro" aria-hidden />
               <p className="mt-2 font-display text-4xl">Venta lista</p>
               <p className="mt-1 text-lg">
-                {vendida.attendeeName} · Entrada N.º {formatNumber(vendida.number)}
+                {vendida.entrada.attendeeName} · Entrada N.º {formatNumber(vendida.entrada.number)}
               </p>
-              <p className="mt-6 text-paper/80">Su mesa</p>
-              <p className="font-display text-[5rem] leading-none">{vendida.tableId}</p>
-              <p className="mt-2 text-paper/85">
-                {vendida.checkedInAt ? 'Ya quedó registrada su entrada: puede pasar.' : 'Debe pasar por la puerta con su entrada.'}
-              </p>
+              {vendida.entrada.tableId && (
+                <>
+                  <p className="mt-6 text-paper/80">Su mesa</p>
+                  <p className="font-display text-[5rem] leading-none">{vendida.entrada.tableId}</p>
+                </>
+              )}
+              {vendida.envioPendiente ? (
+                <Notice tone="warn" className="mt-4">
+                  El pago quedó registrado. Pide que escaneen la entrada otra vez en Puerta para enviarla a Ubicación.
+                </Notice>
+              ) : (
+                <p className="mt-3 text-paper/85">
+                  {vendida.enviadaAUbicacion
+                    ? 'Enviada a Ubicación. Puede ir allá a escoger su mesa.'
+                    : vendida.entrada.checkedInAt
+                      ? 'Ya quedó registrado su ingreso.'
+                      : 'Debe pasar por Puerta con su entrada.'}
+                </p>
+              )}
               <Button variant="cream" size="lg" className="mt-8 w-full" onClick={reset}>
                 Siguiente venta
               </Button>
@@ -136,15 +178,36 @@ export default function TaquillaClient() {
               onCancel={reset}
               onDone={(e) => {
                 setVendida(e);
-                loadResumen();
+                setTurnos((prev) => prev?.filter((t) => t.numero !== e.entrada.number) ?? null);
+                void loadTurnos();
+                void loadResumen();
               }}
             />
           ) : (
             <div>
-              <h1 className="font-display text-3xl">Nueva venta</h1>
+              <section aria-labelledby="turnos-puerta" className="mb-7 rounded-2xl border border-line bg-card p-4 sm:p-5">
+                <h1 id="turnos-puerta" className="font-display text-2xl">Enviadas desde Puerta</h1>
+                {errorTurnos && <Notice tone="warn" className="mt-3">{errorTurnos}</Notice>}
+                {!turnos && !errorTurnos && <p className="mt-2 text-ink-2">Cargando entradas…</p>}
+                {turnos?.length === 0 && !errorTurnos && <p className="mt-2 text-ink-2">No hay entradas esperando pago.</p>}
+                {turnos && turnos.length > 0 && (
+                  <ul className="mt-3 divide-y divide-line border-t border-line">
+                    {turnos.map((t) => (
+                      <li key={t.id} className="flex items-center justify-between gap-3 py-2">
+                        <span className="tabular font-bold">Entrada N.º {formatNumber(t.numero)}</span>
+                        <Button variant="outline" aria-label={'Atender entrada ' + formatNumber(t.numero)}
+                          onClick={() => buscar(String(t.numero), true)} disabled={buscando}>
+                          Atender <ArrowRight className="h-4 w-4" aria-hidden />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <h2 className="font-display text-3xl">Nueva venta</h2>
               <p className="mt-1 text-ink-2">Escanea la entrada de papel que vas a entregar, o escribe su número.</p>
               <div className="mt-5 max-w-sm">
-                <CameraScanner autoStart onResult={buscar} />
+                <CameraScanner autoStart paused={buscando} onResult={buscar} />
               </div>
               <form
                 onSubmit={(e: FormEvent) => {
@@ -160,7 +223,7 @@ export default function TaquillaClient() {
                   value={manual}
                   onChange={(e) => setManual(e.target.value)}
                 />
-                <Button type="submit" variant="outline">
+                <Button type="submit" variant="outline" loading={buscando}>
                   Buscar
                 </Button>
               </form>
@@ -215,8 +278,9 @@ export default function TaquillaClient() {
   );
 }
 
-function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => void; onDone: (e: StaffView) => void }) {
+function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => void; onDone: (venta: VentaRegistrada) => void }) {
   const { entrada, priceUsd, rateBs, pagoMovil } = found;
+  const elegirEnUbicacion = Boolean(found.vieneDePuerta && !entrada.tableId);
   const [persona, setPersona] = useState<Persona>(PERSONA_VACIA);
   const [errors, setErrors] = useState<ReturnType<typeof erroresPersona>>({});
   const [method, setMethod] = useState<MetodoPago | null>(null);
@@ -263,11 +327,11 @@ function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => 
       const res = await fetch('/api/taquilla/vender', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: entrada.code, ...persona, method, efectivoUsd: efectivo, reference, proofUrl, tableId, enterNow }),
+        body: JSON.stringify({ code: entrada.code, ...persona, method, efectivoUsd: efectivo, reference, proofUrl, tableId, enterNow, elegirEnUbicacion }),
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
-      onDone(json.entrada);
+      onDone(json);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo registrar la venta.');
     } finally {
@@ -283,7 +347,7 @@ function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => 
           Otra entrada
         </button>
       </div>
-      {entrada.holderType !== 'taquilla' && (
+      {!found.vieneDePuerta && entrada.holderType !== 'taquilla' && (
         <Notice tone="warn">
           Esta entrada no es del lote de taquilla{entrada.holderName ? ` (es de ${entrada.holderName})` : ''}. Véndela solo si
           te la entregaron para eso.
@@ -316,23 +380,29 @@ function VentaForm({ found, onCancel, onDone }: { found: Found; onCancel: () => 
           </div>
         </div>
       )}
-      <div>
-        <p className="mb-2 font-bold">Mesa</p>
-        <MesaPicker value={tableId} onChange={setTableId} hideConfirm />
-      </div>
-      <label className="flex items-center gap-3 font-bold">
-        <input
-          type="checkbox"
-          checked={enterNow}
-          onChange={(e) => setEnterNow(e.target.checked)}
-          className="h-5 w-5 accent-[var(--color-rojo)]"
-        />
-        Registrar que entra ahora mismo
-      </label>
+      {elegirEnUbicacion ? (
+        <Notice tone="ok">Al registrar el pago, la entrada aparecerá en Ubicación para escoger mesa.</Notice>
+      ) : (
+        <>
+          <div>
+            <p className="mb-2 font-bold">Mesa</p>
+            <MesaPicker value={tableId} onChange={setTableId} hideConfirm />
+          </div>
+          <label className="flex items-center gap-3 font-bold">
+            <input
+              type="checkbox"
+              checked={enterNow}
+              onChange={(e) => setEnterNow(e.target.checked)}
+              className="h-5 w-5 accent-[var(--color-rojo)]"
+            />
+            Registrar que entra ahora mismo
+          </label>
+        </>
+      )}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="sticky bottom-0 -mx-4 border-t border-line bg-paper px-4 py-3">
-        <Button type="submit" size="lg" loading={busy} disabled={!method || !tableId} className="w-full">
-          {tableId ? `Cobrar y sentar en la ${tableId}` : 'Cobrar y activar'}
+        <Button type="submit" size="lg" loading={busy} disabled={!method || (!tableId && !elegirEnUbicacion)} className="w-full">
+          {elegirEnUbicacion ? 'Cobrar y enviar a Ubicación' : tableId ? `Cobrar y sentar en la ${tableId}` : 'Cobrar y activar'}
         </Button>
       </div>
     </form>
